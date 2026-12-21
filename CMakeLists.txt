@@ -13,6 +13,19 @@ FetchContent_Declare(SDL2
   GIT_TAG release-2.30.9)
 FetchContent_MakeAvailable(SDL2)
 
+# stb_easy_font.h tek dosya, dogrudan indir
+set(STB_DIR ${CMAKE_BINARY_DIR}/stb)
+if(NOT EXISTS ${STB_DIR}/stb_easy_font.h)
+  file(DOWNLOAD
+    https://raw.githubusercontent.com/nothings/stb/master/stb_easy_font.h
+    ${STB_DIR}/stb_easy_font.h
+    STATUS dl_status)
+  list(GET dl_status 0 dl_code)
+  if(NOT dl_code EQUAL 0)
+    message(FATAL_ERROR "stb_easy_font.h indirilemedi: ${dl_status}")
+  endif()
+endif()
+
 set(SRC src/main.cpp src/pbg3.cpp)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
@@ -35,3 +48,5 @@ else()
   add_executable(TouhouPort ${SRC})
   target_link_libraries(TouhouPort PRIVATE SDL2::SDL2main SDL2::SDL2-static)
 endif()
+
+target_include_directories(TouhouPort PRIVATE ${STB_DIR})

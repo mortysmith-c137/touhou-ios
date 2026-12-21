@@ -1,5 +1,7 @@
 #include "pbg3.hpp"
 #include <cstdio>
+#include <cstring>
+#include <limits>
 
 namespace {
     struct BitReader {
@@ -27,10 +29,13 @@ namespace {
 }
 
 bool Pbg3Archive::open(const std::string& path) {
+    data_.clear();
+    entries_.clear();
+    is_open_ = false;
     FILE* f = fopen(path.c_str(), "rb");
     if (!f) return false;
     fseek(f, 0, SEEK_END); long len = ftell(f); fseek(f, 0, SEEK_SET);
-    if (len < 8) { fclose(f); return false; }
+    if (len < 8 || len > (long)std::numeric_limits<uint32_t>::max()) { fclose(f); return false; }
     data_.resize(len);
     size_t rd = fread(data_.data(), 1, len, f);
     fclose(f);
@@ -40,7 +45,7 @@ bool Pbg3Archive::open(const std::string& path) {
     BitReader h(data_.data(), data_.size(), 4);
     uint32_t count = h.readInt();
     uint32_t tableOff = h.readInt();
-    if (tableOff >= data_.size() || count > 100000) return false;
+    if (tableOff >= data_.size() || count > 100000 || h.eof()) return false;
 
     BitReader t(data_.data(), data_.size(), tableOff);
     entries_.clear();
@@ -52,16 +57,27 @@ bool Pbg3Archive::open(const std::string& path) {
         e.offset   = t.readInt();
         e.size     = t.readInt();
         e.name     = t.readString();
+        if (e.offset >= data_.size() || e.size > data_.size() ||
+            e.offset > data_.size() - e.size)
+            return false;
+        if (e.name.empty() || e.name.size() > 4096)
+            return false;
         entries_.push_back(e);
     }
+    is_open_ = true;
     return true;
 }
 
 bool Pbg3Archive::extract(const Pbg3Entry& e, std::vector<uint8_t>& out) const {
+    out.clear();
+    if (!is_open_) return false;
+    if (e.offset >= data_.size() || e.size > data_.size() ||
+        e.offset > data_.size() - e.size)
+        return false;
     constexpr size_t DICT = 0x2000;
     std::vector<uint8_t> dict(DICT, 0);
     size_t dpos = 1;
-    out.clear(); out.reserve(e.size);
+    out.reserve(e.size);
     BitReader r(data_.data(), data_.size(), e.offset);
     while (out.size() < e.size && !r.eof()) {
         if (r.bits(1)) {                       // literal

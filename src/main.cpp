@@ -1,5 +1,6 @@
 #include <SDL.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -9,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 extern "C" {
@@ -33,6 +35,7 @@ static FILE* g_logf = nullptr;
 static std::deque<std::string> g_lines;
 static bool g_running = true;
 static std::vector<std::unique_ptr<Pbg3Archive>> g_arch;
+static std::unordered_map<SDL_Keycode, bool> g_keys;
 
 static lua_State* L = nullptr;
 static bool g_failed = false;
@@ -198,6 +201,45 @@ static int l_listdir(lua_State* l) {
     } catch (...) {}
     return 1;
 }
+static int l_find(lua_State* l) {
+    const char* extArg = luaL_optstring(l, 1, "");
+    std::string ext = extArg ? extArg : "";
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
+        return (char)std::tolower(c);
+    });
+    if (!ext.empty() && ext[0] != '.') ext.insert(ext.begin(), '.');
+
+    lua_newtable(l);
+    int i = 1;
+    std::error_code ec;
+    fs::recursive_directory_iterator it(g_docs, ec), end;
+    for (; !ec && it != end; it.increment(ec)) {
+        if (ec) break;
+        if (it->is_directory(ec)) continue;
+        std::string found = it->path().filename().string();
+        std::string lower = found;
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
+            return (char)std::tolower(c);
+        });
+        if (!ext.empty() && lower.size() >= ext.size() &&
+            lower.compare(lower.size() - ext.size(), ext.size(), ext) != 0)
+            continue;
+        lua_newtable(l);
+        lua_pushstring(l, found.c_str()); lua_setfield(l, -2, "name");
+        lua_pushstring(l, it->path().lexically_relative(g_docs).generic_string().c_str());
+        lua_setfield(l, -2, "path");
+        std::error_code e2;
+        lua_pushinteger(l, (lua_Integer)it->file_size(e2)); lua_setfield(l, -2, "size");
+        lua_rawseti(l, -2, i++);
+    }
+    return 1;
+}
+static int l_exists(lua_State* l) {
+    std::string p = resolve(luaL_checkstring(l, 1));
+    std::error_code ec;
+    lua_pushboolean(l, fs::exists(p, ec));
+    return 1;
+}
 static int l_sum(lua_State* l) {
     size_t n; const unsigned char* d = (const unsigned char*)luaL_checklstring(l, 1, &n);
     uint32_t s = 0;
@@ -231,14 +273,54 @@ static int l_pbg3_get(lua_State* l) {
     lua_pushlstring(l, (const char*)out.data(), out.size());
     return 1;
 }
+static int l_pbg3_extract(lua_State* l) {
+    int h = (int)luaL_checkinteger(l, 1), i = (int)luaL_checkinteger(l, 2);
+    if (h < 1 || h > (int)g_arch.size()) { lua_pushboolean(l, 0); return 1; }
+    auto& a = *g_arch[h - 1];
+    if (i < 1 || i > (int)a.entries().size()) { lua_pushboolean(l, 0); return 1; }
+    std::vector<uint8_t> out;
+    if (!a.extract(a.entries()[i - 1], out)) { lua_pushboolean(l, 0); return 1; }
+
+    fs::path rel = fs::u8path(a.entries()[i - 1].name);
+    rel = rel.lexically_normal();
+    if (rel.is_absolute() || !rel.has_filename()) { lua_pushboolean(l, 0); return 1; }
+    std::string safe;
+    for (auto& part : rel) {
+        std::string s = part.string();
+        if (s == "." || s == "..") continue;
+        if (!safe.empty()) safe += "/";
+        safe += s;
+    }
+    if (safe.empty()) { lua_pushboolean(l, 0); return 1; }
+
+    fs::path dst = fs::u8path(g_docs) / "_th6_extracted" / fs::u8path(safe);
+    std::error_code ec;
+    fs::create_directories(dst.parent_path(), ec);
+    FILE* f = fopen(dst.string().c_str(), "wb");
+    if (!f) { lua_pushboolean(l, 0); return 1; }
+    bool ok = fwrite(out.data(), 1, out.size(), f) == out.size();
+    fclose(f);
+    lua_pushboolean(l, ok);
+    return 1;
+}
+static int l_key_down(lua_State* l) {
+    const char* name = luaL_checkstring(l, 1);
+    SDL_Scancode sc = SDL_GetScancodeFromName(name);
+    if (sc == SDL_SCANCODE_UNKNOWN) { lua_pushboolean(l, 0); return 1; }
+    lua_pushboolean(l, g_keys.find((SDL_Keycode)SDL_GetKeyFromScancode(sc)) != g_keys.end() &&
+                       g_keys[(SDL_Keycode)SDL_GetKeyFromScancode(sc)]);
+    return 1;
+}
 static int l_time(lua_State* l) { lua_pushnumber(l, SDL_GetTicks64() / 1000.0); return 1; }
 static int l_quit(lua_State*) { g_running = false; return 0; }
 
 static const luaL_Reg API[] = {
     {"rect", l_rect}, {"circle", l_circle}, {"text", l_text}, {"textw", l_textw},
     {"clip", l_clip}, {"log", l_log}, {"log_lines", l_loglines},
-    {"read", l_read}, {"write", l_write}, {"listdir", l_listdir}, {"sum", l_sum},
-    {"pbg3_open", l_pbg3_open}, {"pbg3_get", l_pbg3_get},
+    {"read", l_read}, {"write", l_write}, {"listdir", l_listdir}, {"find", l_find},
+    {"exists", l_exists}, {"sum", l_sum},
+    {"pbg3_open", l_pbg3_open}, {"pbg3_get", l_pbg3_get}, {"pbg3_extract", l_pbg3_extract},
+    {"key_down", l_key_down},
     {"time", l_time}, {"quit", l_quit}, {nullptr, nullptr}
 };
 
@@ -381,6 +463,14 @@ int main(int, char**) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) { g_running = false; continue; }
+            if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
+                g_keys[e.key.keysym.sym] = e.type == SDL_KEYDOWN;
+                if (e.type == SDL_KEYDOWN && !e.key.repeat && beginCall("key")) {
+                    lua_pushstring(L, SDL_GetKeyName(e.key.keysym.sym));
+                    endCall(1);
+                }
+                continue;
+            }
             const char* kind = nullptr;
             if (e.type == SDL_FINGERDOWN) kind = "down";
             else if (e.type == SDL_FINGERMOTION) kind = "move";

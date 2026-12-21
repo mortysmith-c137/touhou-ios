@@ -28,7 +28,7 @@ local FOCUS = {x = 310, y = 670, r = 38}
 local EXIT  = {x = 296, y = 454, w = 82, h = 30}
 local BACK  = {x = 112, y = H - 70, w = 160, h = 50}
 local MENU = {}
-for i = 1, 3 do MENU[i] = {x = 52, y = 200 + (i - 1) * 72, w = 280, h = 56} end
+for i = 1, 4 do MENU[i] = {x = 52, y = 172 + (i - 1) * 72, w = 280, h = 56} end
 
     local function inrect(r, x, y) return x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h end
     local function incirc(c, x, y) local dx, dy = x - c.x, y - c.y; return dx * dx + dy * dy <= c.r * c.r end
@@ -46,10 +46,9 @@ for i = 1, 3 do MENU[i] = {x = 52, y = 200 + (i - 1) * 72, w = 280, h = 56} end
     local function add(s, kind) scanLines[#scanLines + 1] = {s, kind}; api.log(s) end
     add("Klasor: " .. api.docs)
     local dat, pb = 0, 0
-    for _, f in ipairs(api.listdir()) do
-        if not f.dir and f.name:lower():sub(-4) == ".dat" then
+    for _, f in ipairs(api.find(".dat")) do
             dat = dat + 1
-            local h, ents = api.pbg3_open(f.name)
+            local h, ents = api.pbg3_open(f.path)
             if not h then
                 add("[-] " .. f.name .. " : PBG3 degil", "bad")
                 else
@@ -78,9 +77,32 @@ for i = 1, 3 do MENU[i] = {x = 52, y = 200 + (i - 1) * 72, w = 280, h = 56} end
                                             for _, s in ipairs(anmInfo) do add(s, "info") end
                                                 end
                                                 end
-                                                end
                                                 add("")
                                                 add(".dat: " .. dat .. "  PBG3: " .. pb, "info")
+                                                end
+
+                                                local function load_th6()
+                                                scanLines = {}
+                                                local archives = api.find(".dat")
+                                                local function add(s, kind) scanLines[#scanLines + 1] = {s, kind}; api.log(s) end
+                                                add("Touhou 6 kaynaklarini yukluyor...", "info")
+                                                local files, extracted = 0, 0
+                                                for _, f in ipairs(archives) do
+                                                    local h, ents = api.pbg3_open(f.path)
+                                                    if h then
+                                                        files = files + #ents
+                                                        for i = 1, #ents do
+                                                            if api.pbg3_extract(h, i) then extracted = extracted + 1 end
+                                                        end
+                                                        add("[+] " .. f.name .. " (" .. #ents .. " dosya)", "ok")
+                                                    else
+                                                        add("[-] " .. f.name .. " PBG3 arsivi degil", "bad")
+                                                    end
+                                                end
+                                                add("Hazir: " .. extracted .. "/" .. files .. " dosya")
+                                                add("Cikis: " .. api.docs .. "/_th6_extracted", "info")
+                                                scroll = 0
+                                                mode = "scan"
                                                 end
 
                                                 -- ===== DEMO =====
@@ -92,6 +114,12 @@ for i = 1, 3 do MENU[i] = {x = 52, y = 200 + (i - 1) * 72, w = 280, h = 56} end
                                                 local function demo_update()
                                                 frame = frame + 1
                                                 local focus, jx, jy = false, 0, 0
+                                                if api.key_down("Left") then jx = jx - 1 end
+                                                if api.key_down("Right") then jx = jx + 1 end
+                                                if api.key_down("Up") then jy = jy - 1 end
+                                                if api.key_down("Down") then jy = jy + 1 end
+                                                if api.key_down("Left Shift") or api.key_down("Right Shift") then focus = true end
+                                                if api.key_down("Z") then bombreq = true end
                                                 for _, t in pairs(touches) do
                                                     if t.role == "focus" then focus = true end
                                                         if t.role == "joy" then
@@ -187,7 +215,8 @@ for i = 1, 3 do MENU[i] = {x = 52, y = 200 + (i - 1) * 72, w = 280, h = 56} end
                                                                                                                                                 if kind == "down" then
                                                                                                                                                     if inrect(MENU[1], x, y) then demo_reset(); touches = {}; mode = "demo"
                                                                                                                                                         elseif inrect(MENU[2], x, y) then CFG.use_joy = not CFG.use_joy
-                                                                                                                                                            elseif inrect(MENU[3], x, y) then scan(); scroll = 0; touches = {}; mode = "scan" end
+                                                                                                                                                            elseif inrect(MENU[3], x, y) then scan(); scroll = 0; touches = {}; mode = "scan"
+                                                                                                                                                            elseif inrect(MENU[4], x, y) then load_th6(); touches = {} end
                                                                                                                                                                 end
                                                                                                                                                                 elseif mode == "scan" then
                                                                                                                                                                     if kind == "down" then touches[id] = {role = "ui", y = y, moved = 0}
@@ -229,6 +258,7 @@ for i = 1, 3 do MENU[i] = {x = 52, y = 200 + (i - 1) * 72, w = 280, h = 56} end
                                                                                                                                                                                                                                         button(MENU[1], "DEMO BASLAT", 170, 50, 90)
                                                                                                                                                                                                                                         button(MENU[2], "KONTROL: " .. (CFG.use_joy and "JOYSTICK" or "SURUKLE"), 40, 70, 130)
                                                                                                                                                                                                                                         button(MENU[3], "ARSIVLERI TARA", 40, 70, 130)
+                                                                                                                                                                                                                                        button(MENU[4], "TH6 KAYNAKLARINI YUKLE", 90, 50, 110)
                                                                                                                                                                                                                                         center("scripts/main.lua degisirse otomatik yenilenir", 440, 1.2, 130, 130, 160)
                                                                                                                                                                                                                                         elseif mode == "scan" then
                                                                                                                                                                                                                                             local maxs = max(0, #scanLines * 18 - (H - 100))

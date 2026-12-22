@@ -285,7 +285,7 @@ static int l_pbg3_extract(lua_State* l) {
     rel = rel.lexically_normal();
     if (rel.is_absolute() || !rel.has_filename()) { lua_pushboolean(l, 0); return 1; }
     std::string safe;
-    for (auto& part : rel) {
+    for (const auto& part : rel) {
         std::string s = part.string();
         if (s == "." || s == "..") continue;
         if (!safe.empty()) safe += "/";

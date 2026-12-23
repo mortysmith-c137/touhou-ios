@@ -1,9 +1,8 @@
-
 name: Build TouhouPort iOS
 
 on:
   push:
-    branches: ["**"]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -12,7 +11,7 @@ permissions:
 jobs:
   build-ios:
     name: Build iOS IPA
-    runs-on: macos-15
+    runs-on: macos-latest
 
     steps:
       - name: Checkout Repository

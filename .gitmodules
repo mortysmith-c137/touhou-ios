@@ -1,0 +1,3 @@
+[submodule "third_party/eagler-touhou"]
+	path = third_party/eagler-touhou
+	url = https://github.com/Ritosa2333/eagler-touhou.git

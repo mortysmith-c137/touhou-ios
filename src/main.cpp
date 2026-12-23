@@ -20,6 +20,7 @@ extern "C" {
 }
 
 #include "pbg3.hpp"
+#include "anm.hpp"
 #include "stb_easy_font.h"
 #include "default_script.hpp"
 
@@ -35,6 +36,8 @@ static FILE* g_logf = nullptr;
 static std::deque<std::string> g_lines;
 static bool g_running = true;
 static std::vector<std::unique_ptr<Pbg3Archive>> g_arch;
+static std::vector<std::unique_ptr<AnmArchive>> g_anm;
+static std::vector<std::vector<SDL_Texture*>> g_anm_textures;
 static std::unordered_map<SDL_Keycode, bool> g_keys;
 
 static lua_State* L = nullptr;
@@ -263,6 +266,12 @@ static int l_pbg3_open(lua_State* l) {
     g_arch.push_back(std::move(a));
     return 2;
 }
+static int l_pbg_format(lua_State* l) {
+    int h = (int)luaL_checkinteger(l, 1);
+    if (h < 1 || h > (int)g_arch.size()) { lua_pushnil(l); return 1; }
+    lua_pushstring(l, g_arch[h - 1]->format().c_str());
+    return 1;
+}
 static int l_pbg3_get(lua_State* l) {
     int h = (int)luaL_checkinteger(l, 1), i = (int)luaL_checkinteger(l, 2);
     if (h < 1 || h > (int)g_arch.size()) { lua_pushnil(l); return 1; }
@@ -303,6 +312,120 @@ static int l_pbg3_extract(lua_State* l) {
     lua_pushboolean(l, ok);
     return 1;
 }
+static int l_pbg3_verify(lua_State* l) {
+    int h = (int)luaL_checkinteger(l, 1), i = (int)luaL_checkinteger(l, 2);
+    if (h < 1 || h > (int)g_arch.size()) { lua_pushboolean(l, 0); return 1; }
+    auto& a = *g_arch[h - 1];
+    if (i < 1 || i > (int)a.entries().size()) { lua_pushboolean(l, 0); return 1; }
+    lua_pushboolean(l, a.verify(a.entries()[i - 1]));
+    return 1;
+}
+static int l_anm_open(lua_State* l) {
+    size_t n = 0;
+    const uint8_t* d = (const uint8_t*)luaL_checklstring(l, 1, &n);
+    std::vector<uint8_t> bytes(d, d + n);
+    auto a = std::make_unique<AnmArchive>();
+    if (!a->open(bytes)) { lua_pushnil(l); return 1; }
+    lua_pushinteger(l, (lua_Integer)g_anm.size() + 1);
+    lua_newtable(l);
+    int i = 1;
+    for (const auto& e : a->entries()) {
+        lua_newtable(l);
+        lua_pushstring(l, e.name.c_str()); lua_setfield(l, -2, "name");
+        lua_pushinteger(l, e.sprites.size()); lua_setfield(l, -2, "sprites");
+        lua_pushinteger(l, e.texture.width); lua_setfield(l, -2, "width");
+        lua_pushinteger(l, e.texture.height); lua_setfield(l, -2, "height");
+        lua_pushinteger(l, e.texture.format); lua_setfield(l, -2, "format");
+        lua_newtable(l);
+        int si = 1;
+        for (const auto& s : e.sprites) {
+            lua_newtable(l);
+            lua_pushinteger(l, s.id); lua_setfield(l, -2, "id");
+            lua_pushnumber(l, s.x); lua_setfield(l, -2, "x");
+            lua_pushnumber(l, s.y); lua_setfield(l, -2, "y");
+            lua_pushnumber(l, s.w); lua_setfield(l, -2, "w");
+            lua_pushnumber(l, s.h); lua_setfield(l, -2, "h");
+            lua_rawseti(l, -2, si++);
+        }
+        lua_setfield(l, -2, "list");
+        lua_rawseti(l, -2, i++);
+    }
+    g_anm.push_back(std::move(a));
+    g_anm_textures.emplace_back();
+    auto& textures = g_anm_textures.back();
+    for (const auto& e : g_anm.back()->entries()) {
+        SDL_Texture* texture = nullptr;
+        if (e.texture.width && e.texture.height && !e.texture.rgba.empty()) {
+            SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(
+                0, e.texture.width, e.texture.height, 32, SDL_PIXELFORMAT_RGBA32);
+            if (surface) {
+                SDL_LockSurface(surface);
+                for (uint32_t y = 0; y < e.texture.height; ++y) {
+                    Uint32* row = (Uint32*)((uint8_t*)surface->pixels + y * surface->pitch);
+                    for (uint32_t x = 0; x < e.texture.width; ++x) {
+                        uint32_t p = e.texture.rgba[y * e.texture.width + x];
+                        Uint8 r = (Uint8)(p >> 16);
+                        Uint8 g = (Uint8)(p >> 8);
+                        Uint8 b = (Uint8)p;
+                        Uint8 a = (Uint8)(p >> 24);
+                        row[x] = SDL_MapRGBA(surface->format, r, g, b, a);
+                    }
+                }
+                SDL_UnlockSurface(surface);
+                texture = SDL_CreateTextureFromSurface(g_ren, surface);
+                SDL_FreeSurface(surface);
+            }
+        }
+        textures.push_back(texture);
+    }
+    return 2;
+}
+static int l_anm_extract(lua_State* l) {
+    int h = (int)luaL_checkinteger(l, 1);
+    int entry = (int)luaL_checkinteger(l, 2);
+    if (h < 1 || h > (int)g_anm.size()) { lua_pushinteger(l, 0); return 1; }
+    auto& a = *g_anm[h - 1];
+    if (entry < 1 || entry > (int)a.entries().size()) { lua_pushinteger(l, 0); return 1; }
+    const auto& e = a.entries()[entry - 1];
+    std::string dir = g_docs + "/_th6_extracted/sprites";
+    std::string base = e.name.empty() ? "unnamed" : fs::u8path(e.name).filename().string();
+    for (char& c : base) if (c == '/' || c == '\\' || c == ':' || c == '*'
+        || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') c = '_';
+    std::vector<std::string> written;
+    a.writeSpriteBmps(e, dir, base, written);
+    fs::path full = fs::u8path(g_docs) / "_th6_extracted" / "textures" /
+                    (fs::u8path(base).replace_extension(".bmp").string());
+    fs::create_directories(full.parent_path());
+    if (a.writeBmp(e, full.string())) written.push_back(full.string());
+    lua_pushinteger(l, (lua_Integer)written.size());
+    return 1;
+}
+static int l_anm_draw(lua_State* l) {
+    int h = (int)luaL_checkinteger(l, 1);
+    int entry = (int)luaL_checkinteger(l, 2);
+    int sprite = (int)luaL_checkinteger(l, 3);
+    float x = (float)luaL_checknumber(l, 4);
+    float y = (float)luaL_checknumber(l, 5);
+    float scale = (float)luaL_optnumber(l, 6, 1.0);
+    if (h < 1 || h > (int)g_anm.size() ||
+        h > (int)g_anm_textures.size())
+        return 0;
+    auto& a = *g_anm[h - 1];
+    if (entry < 1 || entry > (int)a.entries().size())
+        return 0;
+    const auto& e = a.entries()[entry - 1];
+    if (sprite < 1 || sprite > (int)e.sprites.size())
+        return 0;
+    SDL_Texture* tex = g_anm_textures[h - 1][entry - 1];
+    if (!tex) return 0;
+    const AnmSprite& s = e.sprites[sprite - 1];
+    SDL_Rect src{(int)s.x, (int)s.y, (int)s.w, (int)s.h};
+    SDL_Rect dst{(int)(x - s.w * scale / 2), (int)(y - s.h * scale / 2),
+                 (int)(s.w * scale), (int)(s.h * scale)};
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    SDL_RenderCopy(g_ren, tex, &src, &dst);
+    return 0;
+}
 static int l_key_down(lua_State* l) {
     const char* name = luaL_checkstring(l, 1);
     SDL_Scancode sc = SDL_GetScancodeFromName(name);
@@ -320,6 +443,9 @@ static const luaL_Reg API[] = {
     {"read", l_read}, {"write", l_write}, {"listdir", l_listdir}, {"find", l_find},
     {"exists", l_exists}, {"sum", l_sum},
     {"pbg3_open", l_pbg3_open}, {"pbg3_get", l_pbg3_get}, {"pbg3_extract", l_pbg3_extract},
+    {"pbg_format", l_pbg_format},
+    {"pbg3_verify", l_pbg3_verify},
+    {"anm_open", l_anm_open}, {"anm_extract", l_anm_extract}, {"anm_draw", l_anm_draw},
     {"key_down", l_key_down},
     {"time", l_time}, {"quit", l_quit}, {nullptr, nullptr}
 };
@@ -347,7 +473,11 @@ static void endCall(int nargs) {
 
 static void reloadLua() {
     if (L) lua_close(L);
-    L = nullptr; g_arch.clear(); g_failed = false; g_err.clear();
+    for (auto& group : g_anm_textures)
+        for (SDL_Texture* texture : group)
+            if (texture) SDL_DestroyTexture(texture);
+    g_anm_textures.clear();
+    L = nullptr; g_arch.clear(); g_anm.clear(); g_failed = false; g_err.clear();
     L = luaL_newstate();
     luaL_requiref(L, LUA_GNAME, luaopen_base, 1);       lua_pop(L, 1);
     luaL_requiref(L, LUA_LOADLIBNAME, luaopen_package, 1); lua_pop(L, 1);

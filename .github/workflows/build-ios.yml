@@ -11,7 +11,7 @@ permissions:
 jobs:
   build-ios:
     name: Build iOS IPA
-    runs-on: macos-latest
+    runs-on: macos-15-intel
 
     steps:
       - name: Checkout Repository
@@ -28,7 +28,7 @@ jobs:
 
       - name: Install Dependencies
         run: |
-          brew install cmake ninja
+          brew install cmake
 
       - name: Configure CMake
         run: |

@@ -1,115 +1,52 @@
-name: Build TouhouPort iOS
+name: Build iOS
 
 on:
   push:
-  pull_request:
   workflow_dispatch:
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
-
 jobs:
-  build-ios:
-    name: Build iOS IPA
-    runs-on: macos-15-intel
-
+  ios:
+    runs-on: macos-latest
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
 
-      - name: Setup Xcode
+      - name: Fetch TH06 build dependencies
         run: |
-          sudo xcode-select -s /Applications/Xcode.app
-          xcodebuild -version
-          xcodebuild -showsdks
-          cmake --version
+          git -C third_party/eagler-touhou submodule update --init --checkout \
+            ports/th06/vendored/SDL \
+            ports/th06/vendored/SDL_image \
+            ports/th06/vendored/SDL_ttf
+          git -C third_party/eagler-touhou/ports/th06/vendored/SDL_ttf \
+            submodule update --init --checkout external/freetype
 
-      - name: Install Dependencies
-        run: |
-          brew install cmake
+      - name: Apply TH06 iOS compatibility
+        run: cmake -P cmake/PrepareTh06IOS.cmake
 
-      - name: Configure CMake
+      - name: Configure
         run: |
           cmake -S . -B build -G Xcode \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_SYSROOT=iphoneos \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
-            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED=NO \
-            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY=""
+            -DTH_EXTERNAL_ASSETS=ON \
+            -DTH_ENABLE_THPRAC=OFF \
+            -DTH_ENABLE_THCRAP=OFF
 
-      - name: Build TouhouPort
+      - name: Build
         run: |
-          cmake --build build \
-            --config Release \
-            -- -sdk iphoneos \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+          cmake --build build --config Release --target th06 -- \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 
-      - name: Locate Application Bundle
+      - name: Package IPA (imzasiz)
         run: |
-          APP_PATH=$(find build -type d \
-            -name "TouhouPort.app" \
-            -print -quit)
-
-          if [ -z "$APP_PATH" ]; then
-            echo "::error::TouhouPort.app was not generated"
-            find build -maxdepth 6 -print
-            exit 1
-          fi
-
-          echo "APP_PATH=$APP_PATH" >> "$GITHUB_ENV"
-          echo "Application found: $APP_PATH"
-
-      - name: Validate Application
-        run: |
-          APP="$APP_PATH"
-
-          test -f "$APP/Info.plist" || {
-            echo "::error::Info.plist missing"
-            exit 1
-          }
-
-          plutil -lint "$APP/Info.plist"
-
-          /usr/libexec/PlistBuddy \
-            -c "Print :CFBundleExecutable" \
-            "$APP/Info.plist"
-
-          file "$APP/TouhouPort"
-
-      - name: Package IPA
-        run: |
-          rm -rf Payload TouhouPort.ipa
           mkdir -p Payload
+          cp -R build/Release-iphoneos/th06.app Payload/
+          zip -qr TouhouPort-TH06.ipa Payload
 
-          cp -R "$APP_PATH" Payload/TouhouPort.app
-
-          /usr/libexec/PlistBuddy \
-            -c "Print :CFBundleIdentifier" \
-            Payload/TouhouPort.app/Info.plist
-
-          ditto -c -k --sequesterRsrc --keepParent \
-            Payload TouhouPort.ipa
-
-          test -s TouhouPort.ipa
-
-          echo "IPA successfully created!"
-          ls -lh TouhouPort.ipa
-
-      - name: Upload IPA Artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: TouhouPort-iOS-IPA
-          path: TouhouPort.ipa
-          if-no-files-found: error
-          retention-days: 14
+          name: TouhouPort-TH06-ipa
+          path: TouhouPort-TH06.ipa

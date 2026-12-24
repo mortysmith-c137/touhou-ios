@@ -19,6 +19,7 @@ local CFG = {
 
 local mode = "menu"
 local touches = {}
+local TH6_ANM = nil
 local scanLines, scroll = {}, 0
 local P, bullets, frame = {x = 0, y = 0, inv = 0, hits = 0}, {}, 0
 local dragx, dragy, bombreq = 0, 0, false
@@ -46,7 +47,10 @@ for i = 1, 4 do MENU[i] = {x = 52, y = 172 + (i - 1) * 72, w = 280, h = 56} end
     local function add(s, kind) scanLines[#scanLines + 1] = {s, kind}; api.log(s) end
     add("Klasor: " .. api.docs)
     local dat, pb = 0, 0
-    for _, f in ipairs(api.find(".dat")) do
+    local archiveFiles={}
+    for _, f in ipairs(api.find(".dat")) do archiveFiles[#archiveFiles+1]=f end
+    for _, f in ipairs(api.find(".tha")) do archiveFiles[#archiveFiles+1]=f end
+    for _, f in ipairs(archiveFiles) do
             dat = dat + 1
             local h, ents = api.pbg3_open(f.path)
             if not h then
@@ -59,7 +63,7 @@ for i = 1, 4 do MENU[i] = {x = 52, y = 172 + (i - 1) * 72, w = 280, h = 56} end
                         local d = api.pbg3_get(h, i)
                         if d then
                             ok = ok + 1
-                            if api.sum(d) == e.sum then chk = chk + 1 end
+                            if api.pbg3_verify(h, i) then chk = chk + 1 end
                                 if e.name:lower():sub(-4) == ".anm" and anm < 2 and #d >= 64 then
                                     anm = anm + 1
                                     local t = {pcall(string.unpack, "<I4I4I4I4I4I4I4I4I4I4I4I4I4I4I4I4", d)}
@@ -72,6 +76,7 @@ for i = 1, 4 do MENU[i] = {x = 52, y = 172 + (i - 1) * 72, w = 280, h = 56} end
                                         end
                                         end
                                         add("[+] " .. f.name, "ok")
+                                        add("    format: " .. (api.pbg_format(h) or "unknown"), "info")
                                         add("    dosya:" .. #ents .. " cikarilan:" .. ok .. " chk:" .. chk, "info")
                                         for i = 1, min(5, #ents) do add("    " .. ents[i].name .. " " .. ents[i].size, "info") end
                                             for _, s in ipairs(anmInfo) do add(s, "info") end
@@ -83,7 +88,9 @@ for i = 1, 4 do MENU[i] = {x = 52, y = 172 + (i - 1) * 72, w = 280, h = 56} end
 
                                                 local function load_th6()
                                                 scanLines = {}
-                                                local archives = api.find(".dat")
+                                                local archives = {}
+                                                for _, f in ipairs(api.find(".dat")) do archives[#archives+1] = f end
+                                                for _, f in ipairs(api.find(".tha")) do archives[#archives+1] = f end
                                                 local function add(s, kind) scanLines[#scanLines + 1] = {s, kind}; api.log(s) end
                                                 add("Touhou 6 kaynaklarini yukluyor...", "info")
                                                 local files, extracted = 0, 0
@@ -99,6 +106,24 @@ for i = 1, 4 do MENU[i] = {x = 52, y = 172 + (i - 1) * 72, w = 280, h = 56} end
                                                         add("[-] " .. f.name .. " PBG3 arsivi degil", "bad")
                                                     end
                                                 end
+                                                local anms, sprites = 0, 0
+                                                for _, f in ipairs(api.find(".anm")) do
+                                                    local d = api.read(f.path)
+                                                    if d then
+                                                        local ah, aents = api.anm_open(d)
+                                                        if ah then
+                                                            anms = anms + 1
+                                                            for i = 1, #aents do
+                                                                sprites = sprites + aents[i].sprites
+                                                                if not TH6_ANM and aents[i].width > 0 and aents[i].sprites > 0 then
+                                                                    TH6_ANM = {handle = ah, entry = i, sprite = 1}
+                                                                end
+                                                            end
+                                                            for i = 1, #aents do api.anm_extract(ah, i) end
+                                                        end
+                                                    end
+                                                end
+                                                add("ANM: " .. anms .. " dosya, " .. sprites .. " sprite", "ok")
                                                 add("Hazir: " .. extracted .. "/" .. files .. " dosya")
                                                 add("Cikis: " .. api.docs .. "/_th6_extracted", "info")
                                                 scroll = 0
@@ -185,7 +210,11 @@ for i = 1, 4 do MENU[i] = {x = 52, y = 172 + (i - 1) * 72, w = 280, h = 56} end
                                                                                                                         api.circle(b.x, b.y, 3, 255, 230, 230, 255, 8)
                                                                                                                         end
                                                                                                                         local blink = P.inv > 0 and (frame // 4) % 2 == 0
-                                                                                                                        api.rect(P.x - 8, P.y - 12, 16, 24, 255, 255, 255, blink and 90 or 255)
+                                                                                                                        if TH6_ANM and not blink then
+                                                                                                                            api.anm_draw(TH6_ANM.handle, TH6_ANM.entry, TH6_ANM.sprite, P.x, P.y, 1.0)
+                                                                                                                        else
+                                                                                                                            api.rect(P.x - 8, P.y - 12, 16, 24, 255, 255, 255, blink and 90 or 255)
+                                                                                                                        end
                                                                                                                         if P.focus then api.circle(P.x, P.y, 3, 255, 40, 40, 255, 8) end
                                                                                                                             api.clip()
                                                                                                                             api.rect(0, GH, W, H - GH, 20, 20, 35)
@@ -258,7 +287,7 @@ for i = 1, 4 do MENU[i] = {x = 52, y = 172 + (i - 1) * 72, w = 280, h = 56} end
                                                                                                                                                                                                                                         button(MENU[1], "DEMO BASLAT", 170, 50, 90)
                                                                                                                                                                                                                                         button(MENU[2], "KONTROL: " .. (CFG.use_joy and "JOYSTICK" or "SURUKLE"), 40, 70, 130)
                                                                                                                                                                                                                                         button(MENU[3], "ARSIVLERI TARA", 40, 70, 130)
-                                                                                                                                                                                                                                        button(MENU[4], "TH6 KAYNAKLARINI YUKLE", 90, 50, 110)
+                                                                                                                                                                                                                                        button(MENU[4], "TH6-19 KAYNAKLARINI YUKLE", 72, 50, 110)
                                                                                                                                                                                                                                         center("scripts/main.lua degisirse otomatik yenilenir", 440, 1.2, 130, 130, 160)
                                                                                                                                                                                                                                         elseif mode == "scan" then
                                                                                                                                                                                                                                             local maxs = max(0, #scanLines * 18 - (H - 100))

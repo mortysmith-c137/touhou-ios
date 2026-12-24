@@ -5,32 +5,47 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(FetchContent)
+option(TOUHOU_NATIVE_PORTS "Build available TH6-TH19 upstream native ports" OFF)
+set(TOUHOU_NATIVE_PORTS_TH6 ON CACHE BOOL "Build TH6 native port")
+set(TOUHOU_NATIVE_PORTS_TH7 ON CACHE BOOL "Build TH7 native port")
+set(TOUHOU_NATIVE_PORTS_TH9 ON CACHE BOOL "Build TH9 native port")
+set(TOUHOU_NATIVE_PORTS_TH12 ON CACHE BOOL "Build TH12 native port")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-  set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-  set(SDL_STATIC ON CACHE BOOL "" FORCE)
-  set(SDL_TEST OFF CACHE BOOL "" FORCE)
-  FetchContent_Declare(SDL2
-    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-    GIT_TAG release-2.30.9)
-  FetchContent_MakeAvailable(SDL2)
+  include(cmake/PrepareTh06IOS.cmake)
+  set(EAGLER_COMMON_ROOT
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/eagler-touhou/common"
+    CACHE PATH "Shared upstream game sources" FORCE)
+  set(TH_GOTHIC_FONT_FILE
+    "${EAGLER_COMMON_ROOT}/fonts/msgothic.ttc"
+    CACHE FILEPATH "TH06 runtime font" FORCE)
+  set(TH_EXTERNAL_ASSETS ON CACHE BOOL "Load original game files from Documents" FORCE)
+  set(TH_DEV_TOOLS OFF CACHE BOOL "Disable upstream developer-only game options" FORCE)
+  set(TH_ENABLE_THPRAC OFF CACHE BOOL "Disable optional practice integration" FORCE)
+  set(TH_ENABLE_THCRAP OFF CACHE BOOL "Disable optional localization integration" FORCE)
+  set(TH_ENABLE_NETPLAY OFF CACHE BOOL "Disable optional netplay integration" FORCE)
+  set(TH_ENABLE_MULTIPLAYER_GAMEPLAY OFF CACHE BOOL "Disable optional multiplayer gameplay" FORCE)
+  set(SDLIMAGE_PNG_LIBPNG OFF CACHE BOOL "Use SDL_image's stb PNG decoder" FORCE)
+  set(SDLTTF_PLUTOSVG OFF CACHE BOOL "Disable optional SVG emoji dependency" FORCE)
 
-  FetchContent_Declare(lua
-    URL https://www.lua.org/ftp/lua-5.4.7.tar.gz
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-  FetchContent_MakeAvailable(lua)
-  file(GLOB LUA_SRC ${lua_SOURCE_DIR}/src/*.c)
-  list(FILTER LUA_SRC EXCLUDE REGEX ".*/(lua|luac|loslib|liolib|linit)\\.c$")
-  add_library(lua_lib STATIC ${LUA_SRC})
-  target_include_directories(lua_lib PUBLIC ${lua_SOURCE_DIR}/src)
-else()
-  find_package(SDL2 REQUIRED)
-  find_package(Lua 5.4 REQUIRED)
+  add_subdirectory(third_party/eagler-touhou/ports/th06 th06-ios)
+  set_target_properties(th06 PROPERTIES
+    MACOSX_BUNDLE_GUI_IDENTIFIER "com.touhouport.th06")
+  set(TH06_IOS_RESOURCES
+    "${EAGLER_COMMON_ROOT}/fonts/msgothic.ttc"
+    "${EAGLER_COMMON_ROOT}/fonts/Umefont.LICENSE.html")
+  target_sources(th06 PRIVATE ${TH06_IOS_RESOURCES})
+  set_source_files_properties(${TH06_IOS_RESOURCES}
+    PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+  return()
 endif()
+
+find_package(SDL2 REQUIRED)
+find_package(Lua 5.4 REQUIRED)
 
 set(STB_DIR ${CMAKE_SOURCE_DIR}/src)
 
-set(SRC src/main.cpp src/pbg3.cpp)
+set(SRC src/main.cpp src/pbg3.cpp src/anm.cpp)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
   add_executable(TouhouPort MACOSX_BUNDLE ${SRC})
@@ -58,3 +73,25 @@ else()
 endif()
 
 target_include_directories(TouhouPort PRIVATE ${STB_DIR} ${CMAKE_SOURCE_DIR}/src ${LUA_INCLUDE_DIR})
+
+if(TOUHOU_NATIVE_PORTS)
+  set(EAGLER_COMMON_ROOT "${CMAKE_SOURCE_DIR}/third_party/eagler-touhou/common" CACHE PATH "" FORCE)
+  set(TH_EXTERNAL_ASSETS ON CACHE BOOL "" FORCE)
+  set(TH_DEV_TOOLS OFF CACHE BOOL "" FORCE)
+  set(TH_ENABLE_THPRAC OFF CACHE BOOL "" FORCE)
+  set(TH_ENABLE_THCRAP OFF CACHE BOOL "" FORCE)
+  set(TH_ENABLE_NETPLAY OFF CACHE BOOL "" FORCE)
+  set(TH_ENABLE_MULTIPLAYER_GAMEPLAY OFF CACHE BOOL "" FORCE)
+  if(TOUHOU_NATIVE_PORTS_TH6)
+    add_subdirectory(third_party/eagler-touhou/ports/th06 th06-port)
+  endif()
+  if(TOUHOU_NATIVE_PORTS_TH7)
+    add_subdirectory(third_party/eagler-touhou/ports/th07 th07-port)
+  endif()
+  if(TOUHOU_NATIVE_PORTS_TH9)
+    add_subdirectory(third_party/eagler-touhou/ports/th09 th09-port)
+  endif()
+  if(TOUHOU_NATIVE_PORTS_TH12)
+    add_subdirectory(third_party/eagler-touhou/ports/th12 th12-port)
+  endif()
+endif()

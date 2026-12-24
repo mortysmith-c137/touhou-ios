@@ -1,0 +1,100 @@
+diff --git a/ports/th07/CMakeLists.txt b/ports/th07/CMakeLists.txt
+index c3dd0f3b..dc737be9 100644
+--- a/ports/th07/CMakeLists.txt
++++ b/ports/th07/CMakeLists.txt
+@@ -318 +318 @@ endif()
+-            MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/iOS/Info.plist
++            MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist
+diff --git a/ports/th07/ios/Info.plist b/ports/th07/ios/Info.plist
+index 051d6f70..f7691010 100644
+--- a/ports/th07/ios/Info.plist
++++ b/ports/th07/ios/Info.plist
+@@ -6,0 +7,2 @@
++	<key>CFBundleDisplayName</key>
++	<string>Touhou 7</string>
+diff --git a/ports/th07/src/FileSystem.cpp b/ports/th07/src/FileSystem.cpp
+index 301fd850..1628d724 100644
+--- a/ports/th07/src/FileSystem.cpp
++++ b/ports/th07/src/FileSystem.cpp
+@@ -4,0 +5 @@
++#include <filesystem>
+@@ -129,0 +131,5 @@ u8 *FileSystem::OpenFile(const char *filepath, i32 isExternalResource)
++#if defined(__APPLE__) && TARGET_OS_IPHONE && defined(TH_EXTERNAL_ASSETS)
++    file = SDL_IOFromFile(FileSystem::GetBasePath(filepath).c_str(), "rb");
++    if (!file)
++        file = SDL_IOFromFile(filepath, "rb");
++#else
+@@ -130,0 +137 @@ u8 *FileSystem::OpenFile(const char *filepath, i32 isExternalResource)
++#endif
+@@ -205 +212,15 @@ std::string FileSystem::GetBasePath(const char *filename)
+-        return std::string(path) + filename;
++        std::filesystem::path basePath(path);
++#if defined(__APPLE__) && TARGET_OS_IPHONE
++        basePath /= "Touhou 7";
++        std::error_code error;
++        std::filesystem::create_directories(basePath, error);
++        if (error)
++            return std::string(filename);
++        const std::filesystem::path documentFile = basePath / filename;
++        if (std::filesystem::exists(documentFile, error) && !error)
++            return documentFile.string();
++        const char *bundlePath = SDL_GetBasePath();
++        if (bundlePath)
++            return std::string(bundlePath) + filename;
++#endif
++        return (basePath / filename).string();
+@@ -220,0 +242,11 @@ std::string FileSystem::GetPrefPath(const char *filename)
++#if defined(__APPLE__) && TARGET_OS_IPHONE
++    const char *documents = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
++    if (documents)
++    {
++        const std::filesystem::path gameDirectory = std::filesystem::path(documents) / "Touhou 7";
++        std::error_code error;
++        std::filesystem::create_directories(gameDirectory, error);
++        if (!error)
++            return (gameDirectory / filename).string();
++    }
++#endif
+diff --git a/ports/th07/src/main.cpp b/ports/th07/src/main.cpp
+index aee24576..76a82937 100644
+--- a/ports/th07/src/main.cpp
++++ b/ports/th07/src/main.cpp
+@@ -4,0 +5,7 @@
++#if defined(__APPLE__)
++#include <TargetConditionals.h>
++#if TARGET_OS_IPHONE
++#include "IOSLogging.hpp"
++#endif
++#endif
++
+@@ -392 +399,5 @@ start:
+-    if (GameWindow::CreateGameWindow())
++    const int windowResult = GameWindow::CreateGameWindow();
++#if defined(__APPLE__) && TARGET_OS_IPHONE
++    IOSLogging::Initialize("Touhou 7");
++#endif
++    if (windowResult)
+@@ -964,0 +976,3 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result)
++#if defined(__APPLE__) && TARGET_OS_IPHONE
++    IOSLogging::Shutdown();
++#endif
+diff --git a/ports/th07/src/midi/MidiCoreAudio.cpp b/ports/th07/src/midi/MidiCoreAudio.cpp
+index 595bb74e..a1eda7b5 100644
+--- a/ports/th07/src/midi/MidiCoreAudio.cpp
++++ b/ports/th07/src/midi/MidiCoreAudio.cpp
+@@ -1,0 +2,3 @@
++#if defined(__APPLE__)
++#include <TargetConditionals.h>
++#endif
+@@ -45,0 +49,3 @@ bool MidiDevice::OpenDevice(u32 uDeviceId)
++#if defined(__APPLE__) && TARGET_OS_IPHONE
++    this->synthUnit = CreateUnit(kAudioUnitType_MusicDevice, kAudioUnitSubType_MIDISynth);
++#else
+@@ -46,0 +53 @@ bool MidiDevice::OpenDevice(u32 uDeviceId)
++#endif
+@@ -53,0 +61,3 @@ bool MidiDevice::OpenDevice(u32 uDeviceId)
++#if defined(__APPLE__) && TARGET_OS_IPHONE
++    this->outputUnit = CreateUnit(kAudioUnitType_Output, kAudioUnitSubType_RemoteIO);
++#else
+@@ -54,0 +65 @@ bool MidiDevice::OpenDevice(u32 uDeviceId)
++#endif

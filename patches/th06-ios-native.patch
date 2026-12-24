@@ -1,4 +1,5 @@
 diff --git a/ports/th06/src/EaglerOptions.hpp b/ports/th06/src/EaglerOptions.hpp
+index 8d0785fc2..40822ccd4 100644
 --- a/ports/th06/src/EaglerOptions.hpp
 +++ b/ports/th06/src/EaglerOptions.hpp
 @@ -1,5 +1,9 @@
@@ -11,7 +12,7 @@ diff --git a/ports/th06/src/EaglerOptions.hpp b/ports/th06/src/EaglerOptions.hpp
  #include "inttypes.hpp"
  
  #ifdef __EMSCRIPTEN__
-@@ -20,7 +24,9 @@ namespace EaglerOptions
+@@ -19,7 +23,9 @@ inline bool LimitPresentationTo60()
  
  inline bool TouchEnabled()
  {
@@ -22,7 +23,8 @@ diff --git a/ports/th06/src/EaglerOptions.hpp b/ports/th06/src/EaglerOptions.hpp
      return EM_ASM_INT({ return !!Module.eaglerOptions?.touchEnabled; }) != 0;
  #else
      return false;
-@@ -162,6 +166,8 @@ inline bool TouchFireEnabled()
+@@ -161,7 +167,9 @@ inline bool ShowTh06FocusHitbox()
+ 
  inline bool TouchFireEnabled()
  {
 -#ifdef __EMSCRIPTEN__
@@ -33,6 +35,7 @@ diff --git a/ports/th06/src/EaglerOptions.hpp b/ports/th06/src/EaglerOptions.hpp
  #else
      return false;
 diff --git a/ports/th06/src/FileSystem.cpp b/ports/th06/src/FileSystem.cpp
+index 509e36948..b94631cc2 100644
 --- a/ports/th06/src/FileSystem.cpp
 +++ b/ports/th06/src/FileSystem.cpp
 @@ -1,6 +1,10 @@
@@ -46,7 +49,7 @@ diff --git a/ports/th06/src/FileSystem.cpp b/ports/th06/src/FileSystem.cpp
  #include <limits>
  #include <vector>
  
-@@ -107,6 +111,17 @@ std::string FileSystem::GetBasePath(const char *filepath)
+@@ -108,6 +112,17 @@ std::string FileSystem::GetBasePath(const char *filepath)
      path = SDL_GetAndroidExternalStoragePath();
  #elif defined(__APPLE__) && TARGET_OS_IPHONE
      path = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
@@ -64,9 +67,7 @@ diff --git a/ports/th06/src/FileSystem.cpp b/ports/th06/src/FileSystem.cpp
  #endif
      if (path != nullptr)
          return std::string(path) + filepath;
-@@ -140,6 +155,18 @@ SDL_IOStream *FileSystem::OpenFileStream(const char *filepath, const char *mode)
-     const bool writes = std::strchr(mode, 'w') || std::strchr(mode, 'a') || std::strchr(mode, '+');
-     const std::string prefPath = GetPrefPath(filepath);
+@@ -142,6 +157,18 @@ SDL_IOStream *FileSystem::OpenFileStream(const char *filepath, const char *mode)
      SDL_IOStream *prefStream = SDL_IOFromFile(prefPath.c_str(), mode);
      if (prefStream || writes)
          return prefStream;
@@ -83,3 +84,41 @@ diff --git a/ports/th06/src/FileSystem.cpp b/ports/th06/src/FileSystem.cpp
 +    }
 +#endif
  #endif
+     SDL_IOStream *stream = SDL_IOFromFile(filepath, mode);
+ #if defined(__APPLE__)
+diff --git a/ports/th06/src/midi/MidiCoreAudio.cpp b/ports/th06/src/midi/MidiCoreAudio.cpp
+index 595bb74ed..a1eda7b57 100644
+--- a/ports/th06/src/midi/MidiCoreAudio.cpp
++++ b/ports/th06/src/midi/MidiCoreAudio.cpp
+@@ -1,4 +1,7 @@
+ #include "MidiCoreAudio.hpp"
++#if defined(__APPLE__)
++#include <TargetConditionals.h>
++#endif
+ #include "utils.hpp"
+ 
+ static AudioUnit CreateUnit(OSType type, OSType subType)
+@@ -43,7 +46,11 @@ bool MidiDevice::OpenDevice(u32 uDeviceId)
+         return true;
+     }
+ 
++#if defined(__APPLE__) && TARGET_OS_IPHONE
++    this->synthUnit = CreateUnit(kAudioUnitType_MusicDevice, kAudioUnitSubType_MIDISynth);
++#else
+     this->synthUnit = CreateUnit(kAudioUnitType_MusicDevice, kAudioUnitSubType_DLSSynth);
++#endif
+     if (this->synthUnit == NULL)
+     {
+         utils::DebugPrint2("error : couldn't create the DLS synth audio unit\n");
+@@ -51,7 +58,11 @@ bool MidiDevice::OpenDevice(u32 uDeviceId)
+         return false;
+     }
+ 
++#if defined(__APPLE__) && TARGET_OS_IPHONE
++    this->outputUnit = CreateUnit(kAudioUnitType_Output, kAudioUnitSubType_RemoteIO);
++#else
+     this->outputUnit = CreateUnit(kAudioUnitType_Output, kAudioUnitSubType_DefaultOutput);
++#endif
+     if (this->outputUnit == NULL)
+     {
+         utils::DebugPrint2("error : couldn't create the default output audio unit\n");

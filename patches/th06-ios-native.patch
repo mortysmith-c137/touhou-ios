@@ -1,3 +1,25 @@
+diff --git a/ports/th06/CMakeLists.txt b/ports/th06/CMakeLists.txt
+--- a/ports/th06/CMakeLists.txt
++++ b/ports/th06/CMakeLists.txt
+@@ -372,16 +372,16 @@ if(WIN32 AND NOT EMSCRIPTEN)
+     target_link_libraries(${TH_EXEC_NAME} PRIVATE GLESv3)
+ elseif(APPLE)
+-    target_compile_definitions(${TH_EXEC_NAME} PRIVATE USING_GL)
+     if(IOS)
+         target_link_libraries(${TH_EXEC_NAME} PRIVATE
+             "-framework OpenGLES" "-framework AVFoundation" "-framework CoreAudio"
+             "-framework CoreGraphics" "-framework QuartzCore" "-framework UIKit"
+             "-framework Foundation"
+         )
+     else()
++        target_compile_definitions(${TH_EXEC_NAME} PRIVATE USING_GL)
+         find_package(OpenGL REQUIRED)
+         target_link_libraries(${TH_EXEC_NAME} PRIVATE
+             OpenGL::GL
+             "-framework CoreAudio" "-framework CoreVideo" "-framework Cocoa"
+             "-framework IOKit" "-framework ForceFeedback" "-framework Carbon"
+         )
+     endif()
 diff --git a/ports/th06/src/EaglerOptions.hpp b/ports/th06/src/EaglerOptions.hpp
 index 8d0785fc2..40822ccd4 100644
 --- a/ports/th06/src/EaglerOptions.hpp

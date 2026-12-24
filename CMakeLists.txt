@@ -25,12 +25,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
   set(TH_ENABLE_THCRAP OFF CACHE BOOL "Disable optional localization integration" FORCE)
   set(TH_ENABLE_NETPLAY OFF CACHE BOOL "Disable optional netplay integration" FORCE)
   set(TH_ENABLE_MULTIPLAYER_GAMEPLAY OFF CACHE BOOL "Disable optional multiplayer gameplay" FORCE)
+  set(BUILD_SHARED_LIBS OFF CACHE BOOL "Link vendored SDL libraries statically" FORCE)
+  set(SDL_SHARED OFF CACHE BOOL "Do not build SDL as a shared library for iOS" FORCE)
+  set(SDL_STATIC ON CACHE BOOL "Build SDL as a static library for iOS" FORCE)
   set(SDLIMAGE_PNG_LIBPNG OFF CACHE BOOL "Use SDL_image's stb PNG decoder" FORCE)
   set(SDLTTF_PLUTOSVG OFF CACHE BOOL "Disable optional SVG emoji dependency" FORCE)
 
   add_subdirectory(third_party/eagler-touhou/ports/th06 th06-ios)
   set_target_properties(th06 PROPERTIES
-    MACOSX_BUNDLE_GUI_IDENTIFIER "com.touhouport.th06")
+    MACOSX_BUNDLE_GUI_IDENTIFIER "com.touhouport.th06"
+    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.touhouport.th06")
   set(TH06_IOS_RESOURCES
     "${EAGLER_COMMON_ROOT}/fonts/msgothic.ttc"
     "${EAGLER_COMMON_ROOT}/fonts/Umefont.LICENSE.html")

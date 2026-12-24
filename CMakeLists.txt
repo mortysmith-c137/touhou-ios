@@ -38,9 +38,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
   set(TH06_IOS_RESOURCES
     "${EAGLER_COMMON_ROOT}/fonts/msgothic.ttc"
     "${EAGLER_COMMON_ROOT}/fonts/Umefont.LICENSE.html")
-  target_sources(th06 PRIVATE ${TH06_IOS_RESOURCES})
-  set_source_files_properties(${TH06_IOS_RESOURCES}
-    PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+  foreach(TH06_IOS_RESOURCE IN LISTS TH06_IOS_RESOURCES)
+    get_filename_component(TH06_IOS_RESOURCE_NAME "${TH06_IOS_RESOURCE}" NAME)
+    add_custom_command(TARGET th06 POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${TH06_IOS_RESOURCE}"
+        "$<TARGET_FILE_DIR:th06>/${TH06_IOS_RESOURCE_NAME}"
+      VERBATIM)
+  endforeach()
   return()
 endif()
 

@@ -5,6 +5,8 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(FetchContent)
+set(TOUHOU_IOS_GAME "6" CACHE STRING "Upstream native game to build for iOS (6 or 7)")
+set_property(CACHE TOUHOU_IOS_GAME PROPERTY STRINGS 6 7)
 option(TOUHOU_NATIVE_PORTS "Build available TH6-TH19 upstream native ports" OFF)
 set(TOUHOU_NATIVE_PORTS_TH6 ON CACHE BOOL "Build TH6 native port")
 set(TOUHOU_NATIVE_PORTS_TH7 ON CACHE BOOL "Build TH7 native port")
@@ -12,7 +14,17 @@ set(TOUHOU_NATIVE_PORTS_TH9 ON CACHE BOOL "Build TH9 native port")
 set(TOUHOU_NATIVE_PORTS_TH12 ON CACHE BOOL "Build TH12 native port")
 
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-  include(cmake/PrepareTh06IOS.cmake)
+  if(TOUHOU_IOS_GAME STREQUAL "6")
+    set(TOUHOU_IOS_PORT th06)
+    set(TOUHOU_IOS_BINARY_DIR th06-ios)
+    include(cmake/PrepareTh06IOS.cmake)
+  elseif(TOUHOU_IOS_GAME STREQUAL "7")
+    set(TOUHOU_IOS_PORT th07)
+    set(TOUHOU_IOS_BINARY_DIR th07-ios)
+    include(cmake/PrepareTh07IOS.cmake)
+  else()
+    message(FATAL_ERROR "TOUHOU_IOS_GAME must be 6 or 7")
+  endif()
   set(EAGLER_COMMON_ROOT
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/eagler-touhou/common"
     CACHE PATH "Shared upstream game sources" FORCE)
@@ -31,19 +43,17 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
   set(SDLIMAGE_PNG_LIBPNG OFF CACHE BOOL "Use SDL_image's stb PNG decoder" FORCE)
   set(SDLTTF_PLUTOSVG OFF CACHE BOOL "Disable optional SVG emoji dependency" FORCE)
 
-  add_subdirectory(third_party/eagler-touhou/ports/th06 th06-ios)
-  set_target_properties(th06 PROPERTIES
-    MACOSX_BUNDLE_GUI_IDENTIFIER "com.touhouport.th06"
-    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.touhouport.th06")
-  set(TH06_IOS_RESOURCES
-    "${EAGLER_COMMON_ROOT}/fonts/msgothic.ttc"
-    "${EAGLER_COMMON_ROOT}/fonts/Umefont.LICENSE.html")
-  foreach(TH06_IOS_RESOURCE IN LISTS TH06_IOS_RESOURCES)
-    get_filename_component(TH06_IOS_RESOURCE_NAME "${TH06_IOS_RESOURCE}" NAME)
-    add_custom_command(TARGET th06 POST_BUILD
+  add_subdirectory("third_party/eagler-touhou/ports/${TOUHOU_IOS_PORT}"
+    "${TOUHOU_IOS_BINARY_DIR}")
+  target_include_directories(${TOUHOU_IOS_PORT} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ios")
+  foreach(TH_IOS_RESOURCE IN ITEMS
+      "${TH_GOTHIC_FONT_FILE}"
+      "${EAGLER_COMMON_ROOT}/fonts/Umefont.LICENSE.html")
+    get_filename_component(TH_IOS_RESOURCE_NAME "${TH_IOS_RESOURCE}" NAME)
+    add_custom_command(TARGET ${TOUHOU_IOS_PORT} POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${TH06_IOS_RESOURCE}"
-        "$<TARGET_FILE_DIR:th06>/${TH06_IOS_RESOURCE_NAME}"
+        "${TH_IOS_RESOURCE}"
+        "$<TARGET_FILE_DIR:${TOUHOU_IOS_PORT}>/${TH_IOS_RESOURCE_NAME}"
       VERBATIM)
   endforeach()
   return()

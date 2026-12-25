@@ -12,43 +12,77 @@ jobs:
         with:
           submodules: true
 
-      - name: Fetch TH06 build dependencies
+      - name: Fetch SDL build dependencies
         run: |
           git -C third_party/eagler-touhou submodule update --init --checkout \
             ports/th06/vendored/SDL \
             ports/th06/vendored/SDL_image \
-            ports/th06/vendored/SDL_ttf
+            ports/th06/vendored/SDL_ttf \
+            ports/th07/vendored/SDL \
+            ports/th07/vendored/SDL_image \
+            ports/th07/vendored/SDL_ttf
           git -C third_party/eagler-touhou/ports/th06/vendored/SDL_ttf \
             submodule update --init --checkout external/freetype
+          git -C third_party/eagler-touhou/ports/th07/vendored/SDL_ttf \
+            submodule update --init --checkout external/freetype
 
-      - name: Apply TH06 iOS compatibility
-        run: cmake -P cmake/PrepareTh06IOS.cmake
-
-      - name: Configure
+      - name: Apply iOS compatibility
         run: |
-          cmake -S . -B build -G Xcode \
+          cmake -P cmake/PrepareTh06IOS.cmake
+          cmake -P cmake/PrepareTh07IOS.cmake
+
+      - name: Configure TH06
+        run: |
+          cmake -S . -B build-th06 -G Xcode \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_SYSROOT=iphoneos \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DTOUHOU_IOS_GAME=6 \
             -DTH_EXTERNAL_ASSETS=ON \
             -DTH_ENABLE_THPRAC=OFF \
             -DTH_ENABLE_THCRAP=OFF
 
-      - name: Build
+      - name: Build TH06
         run: |
-          cmake --build build --config Release --target th06 -- \
+          cmake --build build-th06 --config Release --target th06 -- \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 
-      - name: Package IPA (imzasiz)
+      - name: Configure TH07
         run: |
-          APP_PATH="build/th06-ios/Release-iphoneos/th06.app"
+          cmake -S . -B build-th07 -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DTOUHOU_IOS_GAME=7 \
+            -DTH_EXTERNAL_ASSETS=ON \
+            -DTH_ENABLE_THPRAC=OFF \
+            -DTH_ENABLE_THCRAP=OFF
+
+      - name: Build TH07
+        run: |
+          cmake --build build-th07 --config Release --target th07 -- \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Package TH06 IPA
+        run: |
+          APP_PATH="build-th06/th06-ios/Release-iphoneos/th06.app"
           test -d "$APP_PATH" || { echo "Expected app bundle at $APP_PATH" >&2; exit 1; }
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
           zip -qr TouhouPort-TH06.ipa Payload
+          rm -rf Payload
+
+      - name: Package TH07 IPA
+        run: |
+          APP_PATH="build-th07/th07-ios/Release-iphoneos/th07.app"
+          test -d "$APP_PATH" || { echo "Expected app bundle at $APP_PATH" >&2; exit 1; }
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qr TouhouPort-TH07.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:
-          name: TouhouPort-TH06-ipa
-          path: TouhouPort-TH06.ipa
+          name: TouhouPort-iOS-ipa
+          path: TouhouPort-TH*.ipa

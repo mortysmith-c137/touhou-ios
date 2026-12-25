@@ -1,8 +1,17 @@
 diff --git a/ports/th07/CMakeLists.txt b/ports/th07/CMakeLists.txt
-index c3dd0f3b..dc737be9 100644
+index c3dd0f3b..b7ffe2fe 100644
 --- a/ports/th07/CMakeLists.txt
 +++ b/ports/th07/CMakeLists.txt
-@@ -318 +318 @@ endif()
+@@ -304,0 +305,8 @@ endif()
++if(IOS AND TH_EXTERNAL_ASSETS)
++    set(TH07_IOS_FONTS
++        "${TH_GOTHIC_FONT_FILE}"
++        "${EAGLER_COMMON_ROOT}/fonts/Umefont.LICENSE.html"
++    )
++    target_sources(${TH_EXEC_NAME} PRIVATE ${TH07_IOS_FONTS})
++    set_source_files_properties(${TH07_IOS_FONTS} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
++endif()
+@@ -318 +326 @@ endif()
 -            MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/iOS/Info.plist
 +            MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist
 diff --git a/ports/th07/ios/Info.plist b/ports/th07/ios/Info.plist

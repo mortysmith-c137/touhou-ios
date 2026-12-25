@@ -1,5 +1,5 @@
 diff --git a/ports/th06/CMakeLists.txt b/ports/th06/CMakeLists.txt
-index eb75a2da..87e2bc1d 100644
+index eb75a2da..57e02ab4 100644
 --- a/ports/th06/CMakeLists.txt
 +++ b/ports/th06/CMakeLists.txt
 @@ -322 +322,5 @@ elseif(TH06_MIDI_COREAUDIO)
@@ -9,9 +9,18 @@ index eb75a2da..87e2bc1d 100644
 +    else()
 +        target_link_libraries(${TH_EXEC_NAME} PRIVATE "-framework AudioToolbox" "-framework AudioUnit")
 +    endif()
-@@ -375 +378,0 @@ elseif(APPLE)
+@@ -347,0 +352,8 @@ if(APPLE)
++    if(IOS AND TH_EXTERNAL_ASSETS)
++        set(TH06_IOS_FONTS
++            "${TH_GOTHIC_FONT_FILE}"
++            "${EAGLER_COMMON_ROOT}/fonts/Umefont.LICENSE.html"
++        )
++        target_sources(${TH_EXEC_NAME} PRIVATE ${TH06_IOS_FONTS})
++        set_source_files_properties(${TH06_IOS_FONTS} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
++    endif()
+@@ -375 +386,0 @@ elseif(APPLE)
 -    target_compile_definitions(${TH_EXEC_NAME} PRIVATE USING_GL)
-@@ -382,0 +386 @@ elseif(APPLE)
+@@ -382,0 +394 @@ elseif(APPLE)
 +        target_compile_definitions(${TH_EXEC_NAME} PRIVATE USING_GL)
 diff --git a/ports/th06/src/EaglerOptions.hpp b/ports/th06/src/EaglerOptions.hpp
 index 8d0785fc..40822ccd 100644

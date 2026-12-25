@@ -46,16 +46,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
   add_subdirectory("third_party/eagler-touhou/ports/${TOUHOU_IOS_PORT}"
     "${TOUHOU_IOS_BINARY_DIR}")
   target_include_directories(${TOUHOU_IOS_PORT} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ios")
-  foreach(TH_IOS_RESOURCE IN ITEMS
-      "${TH_GOTHIC_FONT_FILE}"
-      "${EAGLER_COMMON_ROOT}/fonts/Umefont.LICENSE.html")
-    get_filename_component(TH_IOS_RESOURCE_NAME "${TH_IOS_RESOURCE}" NAME)
-    add_custom_command(TARGET ${TOUHOU_IOS_PORT} POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${TH_IOS_RESOURCE}"
-        "$<TARGET_FILE_DIR:${TOUHOU_IOS_PORT}>/${TH_IOS_RESOURCE_NAME}"
-      VERBATIM)
-  endforeach()
   return()
 endif()
 

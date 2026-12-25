@@ -8,51 +8,53 @@ set(UPSTREAM_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/vendor/touhou-engine")
 set(GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 # ---------------------------------------------------------------------------
-# SDL3 stack (one shared copy for the library and every game core).
+# SDL3 stack (one pinned copy for the app and every game core). Prefer
+# the pinned vendored sources: mixing a system SDL3 with vendored SDL_image
+# or SDL_ttf can leave those projects without the SDL3::Headers target.
 # ---------------------------------------------------------------------------
-find_package(SDL3 CONFIG QUIET)
-find_package(SDL3_image CONFIG QUIET)
-find_package(SDL3_ttf CONFIG QUIET)
-
-if(NOT TARGET SDL3::SDL3 OR NOT TARGET SDL3_image::SDL3_image OR NOT TARGET SDL3_ttf::SDL3_ttf)
-  set(VENDORED_SDL "${UPSTREAM_ROOT}/ports/th06/vendored")
-  if(EXISTS "${VENDORED_SDL}/SDL/CMakeLists.txt" AND
-     EXISTS "${VENDORED_SDL}/SDL_image/CMakeLists.txt" AND
-     EXISTS "${VENDORED_SDL}/SDL_ttf/CMakeLists.txt")
-    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-    set(SDL_STATIC ON CACHE BOOL "" FORCE)
-    set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
-    set(SDL_TESTS OFF CACHE BOOL "" FORCE)
-    set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_BACKEND_STB ON CACHE BOOL "" FORCE)
-    set(SDLIMAGE_BACKEND_IMAGEIO OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_AVIF OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_BMP OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_GIF OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_JXL OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_LBM OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_PCX OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_PNM OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_QOI OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_SVG OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_TGA OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_TIF OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_WEBP OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_XCF OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_XPM OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_XV OFF CACHE BOOL "" FORCE)
-    set(SDLIMAGE_JPG ON CACHE BOOL "" FORCE)
-    set(SDLIMAGE_PNG ON CACHE BOOL "" FORCE)
-    set(SDLTTF_VENDORED ON CACHE BOOL "" FORCE)
-    set(SDLTTF_HARFBUZZ OFF CACHE BOOL "" FORCE)
-    add_subdirectory("${VENDORED_SDL}/SDL" "${CMAKE_BINARY_DIR}/_sdl" EXCLUDE_FROM_ALL)
-    add_subdirectory("${VENDORED_SDL}/SDL_image" "${CMAKE_BINARY_DIR}/_sdl_image" EXCLUDE_FROM_ALL)
-    add_subdirectory("${VENDORED_SDL}/SDL_ttf" "${CMAKE_BINARY_DIR}/_sdl_ttf" EXCLUDE_FROM_ALL)
-  else()
-    message(FATAL_ERROR
-      "SDL3, SDL3_image and SDL3_ttf are required. Install them or restore "
-      "the sources under 'vendor/touhou-engine/ports/th06/vendored'.")
-  endif()
+set(VENDORED_SDL "${UPSTREAM_ROOT}/ports/th06/vendored")
+if(EXISTS "${VENDORED_SDL}/SDL/CMakeLists.txt" AND
+   EXISTS "${VENDORED_SDL}/SDL_image/CMakeLists.txt" AND
+   EXISTS "${VENDORED_SDL}/SDL_ttf/CMakeLists.txt")
+  # SDL_image selects its SDL target from BUILD_SHARED_LIBS, independently
+  # of SDL_SHARED/SDL_STATIC. Keep the whole vendored stack static so it
+  # requests SDL3::SDL3 (which the vendored SDL target provides), rather
+  # than the disabled SDL3::SDL3-shared target.
+  set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+  set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+  set(SDL_STATIC ON CACHE BOOL "" FORCE)
+  set(SDLIMAGE_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+  set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+  set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+  set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_BACKEND_STB ON CACHE BOOL "" FORCE)
+  set(SDLIMAGE_BACKEND_IMAGEIO OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_AVIF OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_BMP OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_GIF OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_JXL OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_LBM OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_PCX OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_PNM OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_QOI OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_SVG OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_TGA OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_TIF OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_WEBP OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_XCF OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_XPM OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_XV OFF CACHE BOOL "" FORCE)
+  set(SDLIMAGE_JPG ON CACHE BOOL "" FORCE)
+  set(SDLIMAGE_PNG ON CACHE BOOL "" FORCE)
+  set(SDLTTF_VENDORED ON CACHE BOOL "" FORCE)
+  set(SDLTTF_HARFBUZZ OFF CACHE BOOL "" FORCE)
+  add_subdirectory("${VENDORED_SDL}/SDL" "${CMAKE_BINARY_DIR}/_sdl" EXCLUDE_FROM_ALL)
+  add_subdirectory("${VENDORED_SDL}/SDL_image" "${CMAKE_BINARY_DIR}/_sdl_image" EXCLUDE_FROM_ALL)
+  add_subdirectory("${VENDORED_SDL}/SDL_ttf" "${CMAKE_BINARY_DIR}/_sdl_ttf" EXCLUDE_FROM_ALL)
+else()
+  message(FATAL_ERROR
+    "The vendored SDL3, SDL3_image and SDL3_ttf sources are required under "
+    "'vendor/touhou-engine/ports/th06/vendored'.")
 endif()
 
 # ---------------------------------------------------------------------------

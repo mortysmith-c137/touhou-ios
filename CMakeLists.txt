@@ -48,6 +48,9 @@ if(EXISTS "${VENDORED_SDL}/SDL/CMakeLists.txt" AND
   set(SDLIMAGE_PNG ON CACHE BOOL "" FORCE)
   set(SDLTTF_VENDORED ON CACHE BOOL "" FORCE)
   set(SDLTTF_HARFBUZZ OFF CACHE BOOL "" FORCE)
+  # Color-emoji support is optional and its vendored PlutoSVG sources are not
+  # present in this checkout.
+  set(SDLTTF_PLUTOSVG OFF CACHE BOOL "" FORCE)
   add_subdirectory("${VENDORED_SDL}/SDL" "${CMAKE_BINARY_DIR}/_sdl" EXCLUDE_FROM_ALL)
   add_subdirectory("${VENDORED_SDL}/SDL_image" "${CMAKE_BINARY_DIR}/_sdl_image" EXCLUDE_FROM_ALL)
   add_subdirectory("${VENDORED_SDL}/SDL_ttf" "${CMAKE_BINARY_DIR}/_sdl_ttf" EXCLUDE_FROM_ALL)

@@ -693,4 +693,6 @@ set(CPACK_COMPONENT_HEADERS_DEPENDS libraries)
 set(CPACK_COMPONENT_LIBRARIES_GROUP "Development")
 set(CPACK_COMPONENT_HEADERS_GROUP "Development")
 
-include(CPack)
+if(EXISTS "${CPACK_RESOURCE_FILE_LICENSE}")
+  include(CPack)
+endif()

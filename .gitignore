@@ -1,0 +1,29 @@
+# CMake build trees and generated core sources
+/build/
+/cmake-build-*/
+/CMakeFiles/
+/CMakeCache.txt
+/cmake_install.cmake
+/compile_commands.json
+
+# Xcode user state and build products
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.dSYM/
+
+# Packaged app artifacts
+Payload/
+*.ipa
+*.app/
+
+# Theos build artifacts
+.theos/
+obj/
+packages/
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*~

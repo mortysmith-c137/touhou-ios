@@ -285,9 +285,10 @@ def generate(upstream: Path, out: Path, ports, ios: bool) -> int:
             if real not in sources and (port_dir / stub).is_file():
                 sources.append(stub)
 
-        if ios and (port_dir / "src/midi/MidiCoreAudio.cpp").is_file():
-            sources.append("src/midi/MidiCoreAudio.cpp")
-        elif (port_dir / "src/midi/MidiDefault.cpp").is_file():
+        # Apple's DLSynth and DefaultOutput AudioUnits are unavailable on iOS.
+        # Use the existing no-op MIDI backend there instead of compiling the
+        # macOS CoreAudio implementation.
+        if (port_dir / "src/midi/MidiDefault.cpp").is_file():
             sources.append("src/midi/MidiDefault.cpp")
 
         gen_root = out / "cores" / tag

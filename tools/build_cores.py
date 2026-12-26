@@ -115,6 +115,17 @@ def wrap_source(text: str, namespace: str, header: bool, token: str) -> str:
             depth = max(0, depth - 1)
             body.append(line)
             continue
+        # miniaudio's Apple backend includes Objective-C frameworks and POSIX
+        # headers. Keep both its implementation define and include outside the
+        # generated core namespace; otherwise those platform declarations are
+        # accidentally emitted into core_th07.
+        if namespace == "core_th07" and depth == 0 and (
+            s == "#define MINIAUDIO_IMPLEMENTATION"
+            or s == '#include "miniaudio.h"'
+        ):
+            if line not in hoisted:
+                hoisted.append(line)
+            continue
         # SDL_MAIN_USE_CALLBACKS is defined once in the prelude; drop any
         # duplicate definition here so it always precedes SDL_main.h.
         if s.startswith("#define") and "SDL_MAIN_USE_CALLBACKS" in s:
@@ -170,7 +181,11 @@ def copy_tree_wrapped(src_root: Path, dst_root: Path, namespace: str) -> int:
         dst = dst_root / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         suffix = path.suffix.lower()
-        if suffix in SOURCE_EXTS | HEADER_EXTS:
+        if namespace == "core_th07" and path.name == "miniaudio.h":
+            # Keep third-party platform headers at global scope. SoundPlayer's
+            # implementation include is hoisted by wrap_source() above.
+            dst.write_bytes(path.read_bytes())
+        elif suffix in SOURCE_EXTS | HEADER_EXTS:
             try:
                 text = path.read_text(encoding="utf-8")
             except UnicodeDecodeError:
@@ -314,6 +329,12 @@ def generate(upstream: Path, out: Path, ports, ios: bool) -> int:
             "",
             f"add_library({lib} STATIC",
         ]
+        if ios and num == 7:
+            cmake_lines.append(
+                "set_source_files_properties("
+                + cmake_quote(gen_src / "SoundPlayer.cpp")
+                + " PROPERTIES LANGUAGE OBJCXX)"
+            )
         for s in generated_sources:
             cmake_lines.append("  " + cmake_quote(s))
         include_dirs = [gen_src, gen_common]

@@ -3,6 +3,11 @@
 
 #include <cstdio>
 #include <limits>
+#include <SDL3/SDL_filesystem.h>
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 #include "GameErrorContext.hpp"
 #include "Supervisor.hpp"
@@ -10,6 +15,23 @@
 
 u32 g_LastFileSize;
 bool g_LastFileWasRuntimeOverride;
+
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+static std::string GetDocumentsGamePath(const char *filename)
+{
+    const char *documents = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
+    if (documents == nullptr)
+        return {};
+
+    std::string path(documents);
+    if (!path.empty() && path.back() != '/')
+        path += '/';
+    path += "th07/";
+    if (filename != nullptr)
+        path += filename;
+    return path;
+}
+#endif
 
 static u8 *ReadRuntimeOverrideFile(const std::string &path)
 {
@@ -202,7 +224,21 @@ std::string FileSystem::GetBasePath(const char *filename)
 #endif
     if (path)
     {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+        const std::string externalPath = GetDocumentsGamePath(filename);
+        SDL_PathInfo pathInfo = {};
+        if (SDL_GetPathInfo(externalPath.c_str(), &pathInfo) &&
+            pathInfo.type == SDL_PATHTYPE_FILE)
+            return externalPath;
+
+        // Fonts and other bundled runtime resources are outside Documents.
+        const char *bundlePath = SDL_GetBasePath();
+        if (bundlePath)
+            return std::string(bundlePath) + filename;
+        return externalPath;
+#else
         return std::string(path) + filename;
+#endif
     }
 #endif
     const char *basePath = SDL_GetBasePath();
@@ -217,6 +253,21 @@ std::string FileSystem::GetPrefPath(const char *filename)
 {
 #if defined(__EMSCRIPTEN__)
     return std::string(EaglerOptions::MultiplayerStorageEnabled() ? "/savesth07-multiplayer/" : "/savesth07/") + filename;
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+    const std::string directory = GetDocumentsGamePath(nullptr);
+    if (!directory.empty())
+    {
+        SDL_CreateDirectory(directory.c_str());
+        return GetDocumentsGamePath(filename);
+    }
+    char *prefPath = SDL_GetPrefPath("TeamShanghaiAlice", "th07");
+    if (prefPath)
+    {
+        std::string result = std::string(prefPath) + filename;
+        SDL_free(prefPath);
+        return result;
+    }
+    return std::string(filename);
 #elif defined(TH_EXTERNAL_ASSETS)
     return GetBasePath(filename);
 #elif defined(__ANDROID__) || defined(__APPLE__)

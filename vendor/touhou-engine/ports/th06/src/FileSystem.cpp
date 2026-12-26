@@ -3,6 +3,7 @@
 #include <cstring>
 #include <limits>
 #include <vector>
+#include <SDL3/SDL_filesystem.h>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -21,6 +22,23 @@
 
 u32 g_LastFileSize;
 bool g_LastFileWasRuntimeOverride;
+
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+static std::string GetDocumentsGamePath(const char *filepath)
+{
+    const char *documents = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
+    if (documents == nullptr)
+        return {};
+
+    std::string path(documents);
+    if (!path.empty() && path.back() != '/')
+        path += '/';
+    path += "th06/";
+    if (filepath != nullptr)
+        path += filepath;
+    return path;
+}
+#endif
 
 static u8 *ReadRuntimeOverrideFile(const std::string &path)
 {
@@ -110,7 +128,24 @@ std::string FileSystem::GetBasePath(const char *filepath)
     path = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
 #endif
     if (path != nullptr)
+    {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+        const std::string externalPath = GetDocumentsGamePath(filepath);
+        SDL_PathInfo pathInfo = {};
+        if (SDL_GetPathInfo(externalPath.c_str(), &pathInfo) &&
+            pathInfo.type == SDL_PATHTYPE_FILE)
+            return externalPath;
+
+        // Game assets live in Documents/th06, while bundled runtime resources
+        // such as msgothic.ttc live beside the app executable.
+        const char *bundlePath = SDL_GetBasePath();
+        if (bundlePath != nullptr)
+            return std::string(bundlePath) + filepath;
+        return externalPath;
+#else
         return std::string(path) + filepath;
+#endif
+    }
 #endif
     const char *basePath = SDL_GetBasePath();
     if (basePath != nullptr)
@@ -142,6 +177,15 @@ SDL_IOStream *FileSystem::OpenFileStream(const char *filepath, const char *mode)
     SDL_IOStream *prefStream = SDL_IOFromFile(prefPath.c_str(), mode);
     if (prefStream || writes)
         return prefStream;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    const std::string documentsPath = GetDocumentsGamePath(filepath);
+    if (!documentsPath.empty())
+    {
+        SDL_IOStream *documentsStream = SDL_IOFromFile(documentsPath.c_str(), mode);
+        if (documentsStream)
+            return documentsStream;
+    }
+#endif
 #endif
     SDL_IOStream *stream = SDL_IOFromFile(filepath, mode);
 #if defined(__APPLE__)
@@ -165,6 +209,15 @@ FILE *FileSystem::FopenUTF8(const char *filepath, const char *mode)
     FILE *file = std::fopen(prefPath.c_str(), mode);
     if (file || writes)
         return file;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    const std::string documentsPath = GetDocumentsGamePath(filepath);
+    if (!documentsPath.empty())
+    {
+        file = std::fopen(documentsPath.c_str(), mode);
+        if (file)
+            return file;
+    }
+#endif
     return std::fopen(filepath, mode);
 #elif !defined(_WIN32)
     return std::fopen(filepath, mode);

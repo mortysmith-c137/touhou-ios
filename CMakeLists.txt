@@ -33,6 +33,9 @@ if(EXISTS "${VENDORED_SDL}/SDL/CMakeLists.txt" AND
   set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
   set(SDLIMAGE_BACKEND_STB ON CACHE BOOL "" FORCE)
   set(SDLIMAGE_BACKEND_IMAGEIO OFF CACHE BOOL "" FORCE)
+  # SDL3 already provides a PNG decoder. Avoid pulling host/system libpng
+  # into the pinned static stack (and keep APNG optional).
+  set(SDLIMAGE_PNG_LIBPNG OFF CACHE BOOL "" FORCE)
   set(SDLIMAGE_AVIF OFF CACHE BOOL "" FORCE)
   set(SDLIMAGE_BMP OFF CACHE BOOL "" FORCE)
   set(SDLIMAGE_GIF OFF CACHE BOOL "" FORCE)

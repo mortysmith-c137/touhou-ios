@@ -2,14 +2,14 @@
 
 Touhou 6–20 için **tek uygulamalı, tamamen native** iOS / masaüstü kütüphanesi.
 WebKit yok, oyun başına ayrı IPA yok, URL şeması yok. Kütüphaneden oyunu seçersin
-ve aynı uygulama içinde native motorla oynatırsın; iki parmak (veya F1 / gamepad
-Guide) ile kütüphaneye dönersin.
+ve aynı uygulama içinde native motorla oynatırsın; hızlı iki-parmak dokunuşu
+(veya F1 / gamepad Guide) ile kütüphaneye dönersin.
 
 ## Mimari
 
 - `src/main.cpp` — SDL3 `SDL_AppInit/Iterate/Event/Quit` ana döngüsü. Kütüphane
   ile aktif oyun motoru arasında geçiş yapar; hata/ayıklama kaydı tutar.
-- `src/library.cpp` — TH06–TH20 kataloğu, `Documents/Touhou N` taraması ve dosya durumu.
+- `src/library.cpp` — TH06–TH20 kataloğu, `Documents/th06`/`th07` taraması ve dosya durumu.
 - `src/ui.cpp`, `src/overlay.cpp` — kütüphane arayüzü ve dokunmatik kontroller.
 - `src/cores.hpp`, `src/cores.cpp` — motor arayüzü (`init`, `iterate`, `event`, `quit`)
   ve kayıt defteri.
@@ -45,13 +45,12 @@ oynatılabilir core olarak eklenmez.
 Kendi orijinal Touhou dosyalarınızı arşivi açmadan şu klasörlere koyun:
 
 ```
-Dosyalar > iPhone'umda > TouhouPort > Touhou 6/  (紅魔郷*.DAT)
-                                     Touhou 7/  (th07.dat, thbgm.dat)
-                                     ...
-                                     Touhou 20/ (th20.dat, thbgm.dat)
+Dosyalar > iPhone'umda > TouhouPort > th06/ (紅魔郷CM.DAT, 紅魔郷ED.DAT, ...)
+                                     th07/ (th07.dat, thbgm.dat)
 ```
 
-Kütüphane her oyun için `Tam / Kısmi / Eksik` durumunu ve eksik dosyaları gösterir.
+Kütüphane TH06 ve TH07 için `th06/` ve `th07/` klasörlerini tarar. Her iki
+arşiv de tam olmalıdır; eksik dosyalar varsa motor başlatılmaz.
 `SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)` iOS'te uygulamanın Documents klasörünü,
 masaüstünde platform belgeler dizinini verir.
 
@@ -61,7 +60,7 @@ masaüstünde platform belgeler dizinini verir.
   dokunma, Enter, Space, Z veya gamepad `A` ile oyunu başlatma.
 - Oyun içi: aktif upstream motorun kendi dokunmatik ve gamepad eşlemesi
   (joystick/D-Pad, focus, bomb, manuel/otomatik ateş).
-- Kütüphaneye dönüş: **2 parmak**, `F1` veya gamepad **Guide**.
+- Kütüphaneye dönüş: **500 ms içindeki iki-parmak dokunuşu**, `F1` veya gamepad **Guide**.
 
 ## Log ve debug
 
@@ -81,7 +80,8 @@ koruyun.
 ### iOS (macOS + Xcode)
 ```bash
 cmake -S . -B build -G Xcode -DCMAKE_SYSTEM_NAME=iOS \
-  -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64
+  -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
+  -DBUILD_SHARED_LIBS=OFF
 cmake --build build --config Release --target TouhouPort -- \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 ```

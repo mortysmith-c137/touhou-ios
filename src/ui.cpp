@@ -292,9 +292,9 @@ void drawLibrary(SDL_Renderer* ren, const UiState& ui,
     drawText(ren, "START: TAP / A / ENTER", 18, UI_H - kFooterH + 14, 1.15f, white);
     drawText(ren, "SCROLL: DPAD / WHEEL / DRAG", 18, UI_H - kFooterH + 40, 1.15f, white);
     drawText(ren, "BACK TO LIBRARY: 2 FINGERS / F1 / GUIDE", 18, UI_H - kFooterH + 64, 1.05f, muted);
-    char path[128];
-    std::snprintf(path, sizeof(path), "FILES: %s/Touhou N", docs.c_str());
-    drawText(ren, path, 18, UI_H - kFooterH + 84, 1.0f, muted);
+    (void)docs;
+    drawText(ren, "GAME FILES: DOCUMENTS/th06 + DOCUMENTS/th07",
+             18, UI_H - kFooterH + 84, 1.0f, muted);
 
     // Toast message.
     if (!ui.message.empty()) {

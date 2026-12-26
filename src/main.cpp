@@ -3,6 +3,7 @@
 #include <SDL3/SDL_main.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -31,6 +32,12 @@ bool g_inGame = false;
 bool g_returnRequested = false;
 int g_activeFingers = 0;
 float g_lastFingerY = -1.0f;
+bool g_backTapCandidate = false;
+int g_backTapReleased = 0;
+Uint64 g_backTapStarted = 0;
+SDL_FingerID g_backTapFingers[2] = {};
+float g_backTapStartX[2] = {};
+float g_backTapStartY[2] = {};
 
 void logLine(bool isError, const char* fmt, ...) {
     char buf[1024];
@@ -107,6 +114,73 @@ void clampScroll() {
     g_ui.scroll = std::clamp(g_ui.scroll, 0.0f, tp::maxScroll());
 }
 
+void cancelBackTap() {
+    g_backTapCandidate = false;
+    g_backTapReleased = 0;
+}
+
+void trackBackTap(const SDL_Event& event) {
+    if (event.type == SDL_EVENT_FINGER_DOWN) {
+        ++g_activeFingers;
+        if (!g_inGame) return;
+
+        if (g_activeFingers == 1) {
+            g_backTapFingers[0] = event.tfinger.fingerID;
+            g_backTapStartX[0] = event.tfinger.x;
+            g_backTapStartY[0] = event.tfinger.y;
+            g_backTapStarted = SDL_GetTicks();
+            g_backTapCandidate = false;
+        } else if (g_activeFingers == 2 &&
+                   event.tfinger.fingerID != g_backTapFingers[0]) {
+            g_backTapFingers[1] = event.tfinger.fingerID;
+            g_backTapStartX[1] = event.tfinger.x;
+            g_backTapStartY[1] = event.tfinger.y;
+            g_backTapReleased = 0;
+            g_backTapCandidate = true;
+        } else {
+            cancelBackTap();
+        }
+    } else if (event.type == SDL_EVENT_FINGER_MOTION) {
+        if (!g_backTapCandidate) {
+            if (g_activeFingers == 1 &&
+                event.tfinger.fingerID == g_backTapFingers[0]) {
+                g_backTapStartX[0] = event.tfinger.x;
+                g_backTapStartY[0] = event.tfinger.y;
+            }
+            return;
+        }
+        int index = -1;
+        if (event.tfinger.fingerID == g_backTapFingers[0]) index = 0;
+        else if (event.tfinger.fingerID == g_backTapFingers[1]) index = 1;
+        if (index < 0) return;
+
+        if (std::abs(event.tfinger.x - g_backTapStartX[index]) > 0.025f ||
+            std::abs(event.tfinger.y - g_backTapStartY[index]) > 0.025f)
+            cancelBackTap();
+    } else if (event.type == SDL_EVENT_FINGER_UP ||
+               event.type == SDL_EVENT_FINGER_CANCELED) {
+        if (event.type == SDL_EVENT_FINGER_CANCELED)
+            cancelBackTap();
+        else if (g_backTapCandidate &&
+                 (event.tfinger.fingerID == g_backTapFingers[0] ||
+                  event.tfinger.fingerID == g_backTapFingers[1]))
+            ++g_backTapReleased;
+
+        --g_activeFingers;
+        if (g_activeFingers <= 0) {
+            g_activeFingers = 0;
+            g_lastFingerY = -1.0f;
+            if (g_backTapCandidate && g_backTapReleased == 2 &&
+                SDL_GetTicks() - g_backTapStarted <= 500)
+                g_returnRequested = true;
+            cancelBackTap();
+        } else if (g_backTapCandidate &&
+                   SDL_GetTicks() - g_backTapStarted > 500) {
+            cancelBackTap();
+        }
+    }
+}
+
 void selectRelative(int delta) {
     const int n = static_cast<int>(tp::catalog().size());
     if (n <= 0) return;
@@ -122,7 +196,7 @@ void selectRelative(int delta) {
 }
 
 void exitGame(SDL_AppResult result) {
-    if (g_core && g_coreState) {
+    if (g_core) {
         g_overlay.releaseKeys(g_core, g_coreState);
         g_core->quit(g_coreState, result);
         g_coreState = nullptr;
@@ -133,6 +207,7 @@ void exitGame(SDL_AppResult result) {
     g_returnRequested = false;
     g_activeFingers = 0;
     g_lastFingerY = -1.0f;
+    cancelBackTap();
     makeLibraryWindow();
     refreshStatus();
 }
@@ -146,9 +221,15 @@ void startGame() {
         logLine(true, "No native core compiled for TH%02d", game.number);
         return;
     }
-    if (!st.hasData) {
-        toast("PUT GAME FILES IN FOLDER");
-        logLine(true, "Missing game data for TH%02d in %s", game.number, game.folder);
+    if (!st.complete) {
+        if (st.hasData) {
+            toast("GAME FILES ARE INCOMPLETE");
+            logLine(true, "Incomplete game data for TH%02d in %s (%d/%d files)",
+                    game.number, game.folder, st.present, st.expected);
+        } else {
+            toast("PUT GAME FILES IN FOLDER");
+            logLine(true, "Missing game data for TH%02d in %s", game.number, game.folder);
+        }
         return;
     }
     logLine(false, "Starting TH%02d (%s) from %s", game.number, core->id, st.firstFile.c_str());
@@ -159,8 +240,10 @@ void startGame() {
     void* state = nullptr;
     const SDL_AppResult r = core->init(&state, 1, argv);
     if (r != SDL_APP_CONTINUE) {
+        core->quit(state, r);
         logLine(true, "Core TH%02d init failed", game.number);
         makeLibraryWindow();
+        refreshStatus();
         return;
     }
     g_core = core;
@@ -204,7 +287,12 @@ void handleLibraryPointer(float, float ly, bool down) {
 
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
     (void)appstate; (void)argc; (void)argv;
+    SDL_SetAppMetadata("TouhouPort", "1.0.0", "com.touhouport.app");
     SDL_SetHint(SDL_HINT_APP_NAME, "TouhouPort");
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+        SDL_Log("SDL_Init failed: %s", SDL_GetError());
+        return SDL_APP_FAILURE;
+    }
     g_docs = tp::documentsPath();
     g_debugLog = std::fopen((g_docs + "/debug.log").c_str(), "a");
     g_errorLog = std::fopen((g_docs + "/error.log").c_str(), "a");
@@ -246,12 +334,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 
 SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
     (void)appstate;
-    if (event->type == SDL_EVENT_FINGER_DOWN) ++g_activeFingers;
-    if (event->type == SDL_EVENT_FINGER_UP ||
-        event->type == SDL_EVENT_FINGER_CANCELED) {
-        --g_activeFingers;
-        if (g_activeFingers <= 0) { g_activeFingers = 0; g_lastFingerY = -1.0f; }
-    }
+    trackBackTap(*event);
     if (g_inGame && g_core) {
         const bool home =
             (event->type == SDL_EVENT_KEY_DOWN && event->key.scancode == SDL_SCANCODE_F1) ||
@@ -279,7 +362,12 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
             const SDL_FingerID id = event->tfinger.fingerID;
             const bool owned = g_overlay.ownsFinger(id);
             if (event->type == SDL_EVENT_FINGER_DOWN) {
-                if (g_overlay.fingerDown(id, px, py, w, h))
+                const bool overlayOwns = g_overlay.fingerDown(id, px, py, w, h);
+                if (g_backTapCandidate &&
+                    (g_overlay.ownsFinger(g_backTapFingers[0]) ||
+                     g_overlay.ownsFinger(g_backTapFingers[1])))
+                    cancelBackTap();
+                if (overlayOwns)
                     return SDL_APP_CONTINUE;
             } else if (event->type == SDL_EVENT_FINGER_UP ||
                        event->type == SDL_EVENT_FINGER_CANCELED) {
@@ -352,10 +440,10 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
 }
 
 void SDL_AppQuit(void* appstate, SDL_AppResult result) {
-    (void)appstate; (void)result;
-    if (g_inGame && g_core && g_coreState) {
+    (void)appstate;
+    if (g_inGame && g_core) {
         g_overlay.releaseKeys(g_core, g_coreState);
-        g_core->quit(g_coreState, SDL_APP_SUCCESS);
+        g_core->quit(g_coreState, result);
     }
     closeWindow();
     if (g_debugLog) std::fclose(g_debugLog);

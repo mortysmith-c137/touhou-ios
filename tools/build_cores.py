@@ -24,6 +24,7 @@ PRELUDE = """// Force-include system/SDL headers before any core namespace opens
 #define SDL_MAIN_USE_CALLBACKS 1
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
+#include <AudioToolbox/AudioToolbox.h>
 #endif
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -325,16 +326,16 @@ def generate(upstream: Path, out: Path, ports, ios: bool) -> int:
                 + " VERBATIM)",
             ]
             generated_sources.append(cp932_table)
-        cmake_lines += [
-            "",
-            f"add_library({lib} STATIC",
-        ]
         if ios and num == 7:
             cmake_lines.append(
                 "set_source_files_properties("
                 + cmake_quote(gen_src / "SoundPlayer.cpp")
                 + " PROPERTIES LANGUAGE OBJCXX)"
             )
+        cmake_lines += [
+            "",
+            f"add_library({lib} STATIC",
+        ]
         for s in generated_sources:
             cmake_lines.append("  " + cmake_quote(s))
         include_dirs = [gen_src, gen_common]
@@ -357,6 +358,16 @@ def generate(upstream: Path, out: Path, ports, ios: bool) -> int:
             f"target_compile_options({lib} PRIVATE \"$<$<COMPILE_LANGUAGE:CXX>:-include;{prelude_path}>\")",
             f"list(APPEND TP_CORE_TARGETS {lib})",
         ]
+        if ios and num == 7:
+            cmake_lines.append(
+                f"set_target_properties({lib} PROPERTIES "
+                "OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)"
+            )
+        if ios:
+            cmake_lines.append(
+                f"target_compile_options({lib} PRIVATE "
+                f"\"$<$<COMPILE_LANGUAGE:OBJCXX>:-include;{prelude_path}>\")"
+            )
         if num == 12:
             cmake_lines += [
                 "find_package(Threads REQUIRED)",
